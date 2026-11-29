@@ -220,6 +220,8 @@ pm2 startup systemd      # run the command it prints so services start on reboot
 
 Useful commands: `pm2 status`, `pm2 logs hospital-api`, `pm2 restart hospital-api hospital-ai`.
 
+> The API sets `app.set("trust proxy", "loopback")`, so rate limits are keyed on the real client IP from Nginx's `X-Forwarded-For`. Keep Nginx on the same instance; if you put an AWS load balancer in front, update this setting.
+
 > `npm start` uses `node --watch`, which is meant for development; start `src/server.js` directly under PM2 in production.
 
 ---

@@ -15,6 +15,9 @@ const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
 
+// Behind Nginx on the same host: take the client IP from X-Forwarded-For (used by rate limiters)
+app.set("trust proxy", "loopback");
+
 // Security headers (allowing cross-origin images/resources where required)
 app.use(
   helmet({
