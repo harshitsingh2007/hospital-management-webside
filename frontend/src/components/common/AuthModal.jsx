@@ -44,6 +44,17 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
   const [signupPhoneStatus, setSignupPhoneStatus] = useState("idle"); // "idle" | "checking" | "taken" | "available"
   const [phoneCheckMessage, setPhoneCheckMessage] = useState("");
 
+  // Signup Email OTP Verification States
+  const [regOtp, setRegOtp] = useState("");
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpCountdown, setEmailOtpCountdown] = useState(0);
+
+  useEffect(() => {
+    if (emailOtpCountdown <= 0) return undefined;
+    const timer = setTimeout(() => setEmailOtpCountdown(emailOtpCountdown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [emailOtpCountdown]);
+
   useEffect(() => {
     let timer = null;
     if (otpCountdown > 0) {
@@ -385,6 +396,41 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
     }
   };
 
+  // Signup: Send / Resend Email Verification OTP
+  const handleSendEmailOtp = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim())) {
+      setErrorMsg("Please enter a valid email address.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/send-verification-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: regEmail.trim(),
+          username: fullName.trim(),
+          hospital_code: selectedHospitalObj?.hospital_code || selectedHospitalCode,
+          hospital_name: selectedHospitalObj?.name,
+        }),
+      });
+      const data = await res.json();
+      setLoading(false);
+      if (res.ok && data.status === "success") {
+        setEmailOtpSent(true);
+        setEmailOtpCountdown(60);
+        setSuccessMsg(`Verification code sent to ${regEmail.trim()}.`);
+      } else {
+        setErrorMsg(data.message || "Failed to send verification code.");
+      }
+    } catch (err) {
+      setLoading(false);
+      setErrorMsg(`Server connection error: ${err.message}`);
+    }
+  };
+
   // 2. Submit Registration (Super Admin OR Patient Only)
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
@@ -404,6 +450,15 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
       return;
     }
 
+    if (currentMode === "signup-patient" && !emailOtpSent) {
+      await handleSendEmailOtp();
+      return;
+    }
+    if (currentMode === "signup-patient" && regOtp.trim().length !== 6) {
+      setErrorMsg("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+
     setLoading(true);
     let endpoint = "/api/v1/auth/signup/patient";
     const cleanPhoneDigits = (signupMobile || regPhone).replace(/\D/g, "").slice(-10);
@@ -419,6 +474,7 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
       payload.hospital_name = hospitalName.trim() || `${fullName.trim()}'s Medical Center`;
     } else {
       payload.hospital_code = selectedHospitalCode || "city-hospital-01";
+      payload.otp = regOtp.trim();
       if (signupOtp) {
         payload.mobile_otp = signupOtp.trim();
       }
@@ -1209,11 +1265,41 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
               type="email"
               placeholder="patient@example.com"
               value={regEmail}
-              onChange={(e) => setRegEmail(e.target.value)}
+              onChange={(e) => {
+                setRegEmail(e.target.value);
+                setEmailOtpSent(false);
+                setRegOtp("");
+              }}
               required
               style={fieldInputStyle}
             />
           </div>
+
+          {emailOtpSent && (
+            <div style={{ marginBottom: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                <label style={fieldLabelStyle}>Email Verification Code *</label>
+                <button
+                  type="button"
+                  onClick={handleSendEmailOtp}
+                  disabled={loading || emailOtpCountdown > 0}
+                  style={{ background: "none", border: "none", color: emailOtpCountdown > 0 ? "#94A3B8" : "#0284C7", fontSize: "11px", fontWeight: 600, cursor: emailOtpCountdown > 0 ? "not-allowed" : "pointer", padding: 0 }}
+                >
+                  {emailOtpCountdown > 0 ? `Resend in ${emailOtpCountdown}s` : "Resend Code"}
+                </button>
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="123456"
+                value={regOtp}
+                onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, ""))}
+                required
+                style={{ ...fieldInputStyle, textAlign: "center", letterSpacing: "6px", fontFamily: "monospace", fontWeight: 700 }}
+              />
+            </div>
+          )}
 
           <div className="auth-modal-row-2col" style={{ marginBottom: "18px" }}>
             <div>
@@ -1241,7 +1327,9 @@ export default function AuthModal({ authMode = "login", setAuthMode, onClose, on
           </div>
 
           <button type="submit" disabled={loading} style={modalSubmitBtnStyle}>
-            {loading ? "Creating Patient Account..." : "Register Patient Account"}
+            {loading
+              ? (emailOtpSent ? "Creating Patient Account..." : "Sending Verification Code...")
+              : (emailOtpSent ? "Verify Email & Register" : "Send Email Verification Code")}
           </button>
 
           <button

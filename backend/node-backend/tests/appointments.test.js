@@ -12,6 +12,7 @@ const {
   getTenantAppointments,
 } = require("../src/services/appointmentService");
 const { signupPatient } = require("../src/controllers/auth.controller");
+const { createVerificationOtp } = require("../src/services/tokenService");
 const { getCurrentQueueDate, formatQueueDate, parseQueueDate } = require("../src/utils/timezone");
 const prisma = require("../src/config/prisma");
 
@@ -34,6 +35,7 @@ async function runAppointmentTests() {
     }),
   };
 
+  const { otp: patientOtp } = await createVerificationOtp(patientEmail, "email_verification", 15);
   await signupPatient(
     {
       body: {
@@ -41,6 +43,7 @@ async function runAppointmentTests() {
         username: "Test Appointment Patient",
         password: "Password123!",
         phone: "+1 555-999-0000",
+        otp: patientOtp,
       },
     },
     mockRes,

@@ -33,6 +33,7 @@ const {
   signupLimiter,
   otpLimiter,
   passwordResetLimiter,
+  passwordResetVerifyLimiter,
 } = require("../middleware/rateLimiter");
 
 const router = express.Router();
@@ -53,8 +54,8 @@ router.post("/login-mobile", loginLimiter, verifyMobileOtp);
 
 // Password Reset Flow (Protected by rate limiter)
 router.post("/forgot-password", passwordResetLimiter, forgotPassword);
-router.post("/verify-reset-otp", passwordResetLimiter, verifyResetOtp);
-router.post("/reset-password", passwordResetLimiter, resetPassword);
+router.post("/verify-reset-otp", passwordResetVerifyLimiter, verifyResetOtp);
+router.post("/reset-password", passwordResetVerifyLimiter, resetPassword);
 router.post("/change-password", authenticate, changePassword);
 
 // Core Authentication

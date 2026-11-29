@@ -87,11 +87,32 @@ const otpLimiter = createRateLimiter({
   skipTest: true,
 });
 
-// 5. Password Reset limiter (3 attempts per 15 minutes)
+// 5. Password Reset request limiter (5 reset emails per 15 minutes per IP + email)
 const passwordResetLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 3,
+  max: 5,
   message: "Too many password reset requests. Please wait 15 minutes.",
+  keyGenerator: (req) => {
+    const ip = req.ip || req.headers["x-forwarded-for"] || "127.0.0.1";
+    const target = String(req.body?.email || "").trim().toLowerCase();
+    return `reset:${ip}:${target}`;
+  },
+  skipTest: true,
+});
+
+// 5b. Password Reset code submission limiter (10 failed attempts per 15 minutes per IP + email).
+// Kept separate from the request limiter so sending/resending a code doesn't block submitting it;
+// each code is additionally capped at 3 wrong attempts by tokenService.
+const passwordResetVerifyLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many incorrect reset code attempts. Please wait 15 minutes.",
+  keyGenerator: (req) => {
+    const ip = req.ip || req.headers["x-forwarded-for"] || "127.0.0.1";
+    const target = String(req.body?.email || "").trim().toLowerCase();
+    return `reset-verify:${ip}:${target}`;
+  },
+  skipSuccessfulRequests: true,
   skipTest: true,
 });
 
@@ -114,6 +135,7 @@ module.exports = {
   signupLimiter,
   otpLimiter,
   passwordResetLimiter,
+  passwordResetVerifyLimiter,
   publicTicketLimiter,
   authRateLimiter,
 };

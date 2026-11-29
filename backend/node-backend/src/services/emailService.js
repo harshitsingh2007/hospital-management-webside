@@ -190,29 +190,38 @@ async function dispatchEmail({ to, subject, html, text, otp, type, hospitalName 
     from = `"${brandName}" <${smtpUser}>`;
   }
 
+  let deliveryError = t ? null : "SMTP is not configured (SMTP_USER / SMTP_PASS missing).";
+
   if (t) {
     try {
       const info = await t.sendMail({ from, to, subject, html, text });
       console.log(`[Email Sent] [${brandName}] To: ${to} | Subject: ${subject} | MessageID: ${info.messageId}`);
       return { success: true, messageId: info.messageId, simulated: false };
     } catch (err) {
+      deliveryError = err.message;
       console.error(`[Email Error] Failed sending to ${to}:`, err.message);
-      // Fall through to logging the code so developer / user is never locked out
     }
   }
 
-  // Terminal Simulation Logger (Formatted block for instant dev testing)
+  // Never print OTP codes to production logs or report undelivered mail as sent.
+  if (env.NODE_ENV === "production") {
+    console.error(`[Email Error] ${type} email to ${to} was not delivered: ${deliveryError}`);
+    return { success: false, simulated: false, error: deliveryError };
+  }
+
+  // Development fallback: print the code to the terminal so local testing works without SMTP
   console.log("\n=======================================================");
   console.log(`📩 [${brandName.toUpperCase()} EMAIL DISPATCH - SIMULATION MODE]`);
   console.log(`To:       ${to}`);
   console.log(`Type:     ${type}`);
   console.log(`Hospital: ${brandName}`);
   console.log(`Subject:  ${subject}`);
+  console.log(`Reason:   ${deliveryError}`);
   console.log(`🔑 OTP CODE: >>> ${otp} <<<`);
   console.log(`Valid:    15 minutes`);
   console.log("=======================================================\n");
 
-  return { success: true, simulated: true, otp };
+  return { success: true, simulated: true, error: deliveryError };
 }
 
 module.exports = {

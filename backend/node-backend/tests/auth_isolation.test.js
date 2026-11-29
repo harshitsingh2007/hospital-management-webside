@@ -16,6 +16,7 @@ const {
   getMe,
 } = require("../src/controllers/auth.controller");
 const { verifyHospitalAccess } = require("../src/middleware/hospitalIsolation");
+const { createVerificationOtp } = require("../src/services/tokenService");
 const { addHospitalEmployee, approveHospitalRequest } = require("../src/services/hospitalService");
 
 async function runAuthIsolationTests() {
@@ -231,12 +232,14 @@ async function runAuthIsolationTests() {
   // Test 6: Patient Registration
   const patientEmail = `patient_node_${ts}@gmail.com`;
   let patientRes = null;
+  const { otp: patientOtp } = await createVerificationOtp(patientEmail, "email_verification", 15);
   await signupPatient(
     {
       body: {
         email: patientEmail,
         username: "John Node Patient",
         password: "PatientPass123!",
+        otp: patientOtp,
       },
     },
     {

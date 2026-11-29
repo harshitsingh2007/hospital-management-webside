@@ -9,7 +9,7 @@ const { hashPassword, verifyPassword } = require("../utils/password");
 const { generateToken } = require("../utils/jwt");
 const { createHospital } = require("../services/hospitalService");
 const engine = require("../services/queueEngine");
-const { createVerificationOtp, verifyOtp, verifyOtpDetailed, checkRateLimit } = require("../services/tokenService");
+const { createVerificationOtp, invalidateOtp, verifyOtp, verifyOtpDetailed, checkRateLimit } = require("../services/tokenService");
 const { sendVerificationEmail, sendPasswordResetEmail } = require("../services/emailService");
 
 /**
@@ -294,15 +294,22 @@ async function signupPatient(req, res, next) {
       }
     }
 
-    // Verify Email OTP if provided
-    if (otp) {
-      const isValidOtp = await verifyOtp(cleanEmail, otp, "email_verification", true);
-      if (!isValidOtp) {
-        return res.status(400).json({
-          status: "error",
-          message: "Invalid or expired email verification code. Please enter the correct 6-digit code or request a new one.",
-        });
-      }
+    // Email OTP verification is mandatory for patient self-registration
+    if (!String(otp || "").trim()) {
+      return res.status(400).json({
+        status: "error",
+        code: "EMAIL_OTP_REQUIRED",
+        message: "Please verify your email address with the 6-digit code sent to your inbox.",
+      });
+    }
+    const emailOtpResult = await verifyOtpDetailed(cleanEmail, otp, "email_verification", true);
+    if (!emailOtpResult.valid) {
+      return res.status(400).json({
+        status: "error",
+        code: "INVALID_EMAIL_OTP",
+        message: emailOtpResult.message || "Invalid or expired email verification code. Please enter the correct 6-digit code or request a new one.",
+        remaining_attempts: emailOtpResult.remainingAttempts,
+      });
     }
 
     // Verify Mobile OTP if provided
@@ -1371,6 +1378,15 @@ async function sendVerificationOtp(req, res, next) {
       hospitalName: resolvedHospitalName,
     });
 
+    if (!dispatchResult.success) {
+      await invalidateOtp(cleanEmail, "email_verification");
+      return res.status(502).json({
+        status: "error",
+        code: "EMAIL_DELIVERY_FAILED",
+        message: "We couldn't send the verification email right now. Please check the address and try again in a moment.",
+      });
+    }
+
     return res.status(200).json({
       status: "success",
       message: "Verification code sent to your email address.",
@@ -1425,6 +1441,15 @@ async function forgotPassword(req, res, next) {
       username: user.username,
       hospitalName: resolvedHospitalName,
     });
+
+    if (!dispatchResult.success) {
+      await invalidateOtp(cleanEmail, "password_reset");
+      return res.status(502).json({
+        status: "error",
+        code: "EMAIL_DELIVERY_FAILED",
+        message: "We couldn't send the password reset email right now. Please try again in a moment.",
+      });
+    }
 
     return res.status(200).json({
       status: "success",

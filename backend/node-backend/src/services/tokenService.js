@@ -122,6 +122,18 @@ async function createVerificationOtp(identifier, type, expiresInMinutes = 5) {
 }
 
 /**
+ * Marks all unused tokens of a type for this identifier as used (e.g. when delivery failed).
+ */
+async function invalidateOtp(identifier, type) {
+  const cleanId = String(identifier || "").trim().toLowerCase();
+  await prisma.$executeRawUnsafe(
+    `UPDATE "verification_tokens" SET "used" = true WHERE "email" = $1 AND "type" = $2 AND "used" = false`,
+    cleanId,
+    type
+  ).catch((err) => console.error("[TokenService] Error invalidating tokens:", err));
+}
+
+/**
  * Verifies an OTP code with detailed status, tracking up to 3 maximum attempts.
  *
  * @param {string} identifier - Email or clean phone number
@@ -176,7 +188,7 @@ async function verifyOtpDetailed(identifier, token, type, markUsed = true) {
         if (new Date(lastRec.expires_at) <= new Date()) {
           return {
             valid: false,
-            message: "Verification code has expired (valid for 5 minutes). Please request a new OTP.",
+            message: "Verification code has expired. Please request a new OTP.",
           };
         }
       }
@@ -262,6 +274,7 @@ async function verifyOtp(identifier, token, type, markUsed = true) {
 
 module.exports = {
   createVerificationOtp,
+  invalidateOtp,
   verifyOtpDetailed,
   verifyOtp,
   checkRateLimit,
