@@ -87,16 +87,11 @@ const otpLimiter = createRateLimiter({
   skipTest: true,
 });
 
-// 5. Password Reset request limiter (5 reset emails per 15 minutes per IP + email)
+// 5. Password Reset request limiter (5 reset emails per 15 minutes per IP)
 const passwordResetLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
   message: "Too many password reset requests. Please wait 15 minutes.",
-  keyGenerator: (req) => {
-    const ip = req.ip || req.headers["x-forwarded-for"] || "127.0.0.1";
-    const target = String(req.body?.email || "").trim().toLowerCase();
-    return `reset:${ip}:${target}`;
-  },
   skipTest: true,
 });
 
