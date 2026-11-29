@@ -6,8 +6,12 @@
 [![ML Service: FastAPI + Scikit-Learn](https://img.shields.io/badge/ML%20Engine-FastAPI%20%7C%20Scikit--Learn-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Realtime: Socket.IO](https://img.shields.io/badge/Realtime-Socket.IO-010101?logo=socket.io&logoColor=white)](https://socket.io/)
 [![Compliance: NABH Ready](https://img.shields.io/badge/Healthcare-NABH%2015--min%20Benchmark-E11D48)](#super-admin-360-operations)
+[![Deployed on AWS EC2](https://img.shields.io/badge/Deployed%20on-AWS%20EC2-FF9900?logo=amazonwebservices&logoColor=white)](DEPLOY.md)
+[![Live: swasthflow.me](https://img.shields.io/badge/Live-swasthflow.me-0284C7)](https://swasthflow.me)
 
 A multi-tenant, real-time hospital queue management platform engineered for high-volume outpatient clinics, multi-specialty hospitals, and emergency triage. Seamlessly orchestrates walk-in triage, appointment check-ins, live clinician consultation desks, public waiting room displays, AI-driven wait-time forecasting, and executive operational oversight.
+
+**Live:** [https://swasthflow.me](https://swasthflow.me) — hosted on AWS EC2 (see [DEPLOY.md](DEPLOY.md)).
 
 ---
 
@@ -33,11 +37,13 @@ A multi-tenant, real-time hospital queue management platform engineered for high
                                            └── Clinical Complexity Heuristics
 ```
 
+In production everything runs on one AWS EC2 instance behind Nginx at `https://swasthflow.me`: Nginx serves the built SPA and proxies `/api`, `/socket.io` and `/uploads` to the Node.js gateway. See [Deployment (AWS)](#deployment-aws).
+
 ---
 
 ## Core Portals & Capabilities
 
-Routing is dynamically coordinated via query parameters and paths in [`frontend/src/App.jsx`](file:///c:/Users/HARSHIT%20SINGH/OneDrive/Apps/Desktop/AI-queue-system/frontend/src/App.jsx) with role-based access control.
+Routing is dynamically coordinated via query parameters and paths in [`frontend/src/App.jsx`](frontend/src/App.jsx) with role-based access control.
 
 | Portal | URL / Route | Primary Audience | Key Responsibilities |
 | --- | --- | --- | --- |
@@ -228,7 +234,7 @@ npm run dev
 ### Terminal 2: Python AI & ML Microservice
 ```bash
 cd backend/python-ai
-python ai_service.py
+uvicorn ai_service:app --host 127.0.0.1 --port 8001 --reload
 ```
 * **Endpoint**: `http://localhost:8001`
 * **Health Check**: `http://localhost:8001/health`
@@ -266,19 +272,38 @@ npm test
 
 ---
 
-## Production Build
+## Deployment (AWS)
 
-To create an optimized production bundle of the React frontend:
+The production instance is live at **[https://swasthflow.me](https://swasthflow.me)**.
+
+| Layer | Production setup |
+| --- | --- |
+| **Hosting** | Amazon EC2 (Ubuntu, `ap-southeast-2` Sydney) with an Elastic IP |
+| **Web server / TLS** | Nginx reverse proxy, Let's Encrypt certificate (Certbot), HTTP → HTTPS redirect |
+| **Frontend** | `frontend/dist` (Vite build) served by Nginx with SPA fallback |
+| **API + WebSockets** | Node.js on `127.0.0.1:8000` (PM2), proxied at `/api`, `/socket.io`, `/uploads` |
+| **ML service** | FastAPI + Uvicorn on `127.0.0.1:8001` (PM2), internal only |
+| **Database** | PostgreSQL (on the instance or Amazon RDS) |
+| **Domain** | `swasthflow.me` and `www.swasthflow.me` → EC2 Elastic IP |
+
+The frontend build reads [`frontend/.env.production`](frontend/.env.production):
+
+```env
+VITE_API_URL=https://swasthflow.me
+VITE_SOCKET_URL=https://swasthflow.me
+```
+
+To build the frontend bundle:
 
 ```bash
 cd frontend
-npm run build
+npm run build      # outputs frontend/dist/
 ```
 
-The compiled assets will be output to `frontend/dist/`, ready for deployment to any static hosting provider (e.g. Vercel, Netlify, Cloudflare Pages, or Nginx).
+Full step-by-step instructions (EC2 setup, `backend/.env`, migrations, PM2, Nginx config, HTTPS, redeploys and troubleshooting) are in **[DEPLOY.md](DEPLOY.md)**.
 
 ---
 
 ## License
 
-This project is licensed under the [ISC License](file:///c:/Users/HARSHIT%20SINGH/OneDrive/Apps/Desktop/AI-queue-system/backend/node-backend/package.json). Developed for intelligent, human-centric clinical workflow orchestration.
+This project is licensed under the [ISC License](backend/node-backend/package.json). Developed for intelligent, human-centric clinical workflow orchestration.
