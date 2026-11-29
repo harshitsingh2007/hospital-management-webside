@@ -2,7 +2,7 @@
 
 The platform is live at **https://swasthflow.me** (also `https://www.swasthflow.me`).
 
-It runs on a single **Amazon EC2** instance in **ap-southeast-2 (Sydney)**. **Nginx** on that instance serves the React build, proxies the API and WebSocket traffic to Node.js, and terminates HTTPS with a **Let's Encrypt** certificate.
+The app runs on an **Amazon EC2** instance in **ap-southeast-2 (Sydney)**, and the data is stored in **Amazon RDS for PostgreSQL**. **Nginx** on that instance serves the React build, proxies the API and WebSocket traffic to Node.js, and terminates HTTPS with a **Let's Encrypt** certificate.
 
 ---
 
@@ -23,15 +23,20 @@ It runs on a single **Amazon EC2** instance in **ap-southeast-2 (Sydney)**. **Ng
 │   └── /uploads/     → http://127.0.0.1:8000                        │
 │                                                                    │
 │  Node.js API + Socket.IO  (127.0.0.1:8000, PM2)                    │
-│        │                          │                                │
-│        │ Prisma                   │ REST (X-AI-Internal-Secret)     │
-│        ▼                          ▼                                │
-│  PostgreSQL                 Python FastAPI ML (127.0.0.1:8001, PM2)│
-│  (local or Amazon RDS)       └── backend/models/*.pkl              │
-└────────────────────────────────────────────────────────────────────┘
+│        │                          │ REST (X-AI-Internal-Secret)     │
+│        │                          ▼                                │
+│        │                    Python FastAPI ML (127.0.0.1:8001, PM2)│
+│        │                     └── backend/models/*.pkl              │
+└────────┼───────────────────────────────────────────────────────────┘
+         │ Prisma (PostgreSQL, port 5432, inside the VPC)
+         ▼
+┌────────────────────────────────────────────┐
+│  Amazon RDS for PostgreSQL (ap-southeast-2)│
+│   └── Clinical, queue and billing data     │
+└────────────────────────────────────────────┘
 ```
 
-Only ports 22, 80 and 443 are public. Node (8000), the ML service (8001) and PostgreSQL (5432) listen on localhost or a private network only.
+Only ports 22, 80 and 443 are public. Node (8000) and the ML service (8001) listen on localhost; the RDS database is reachable only from the EC2 instance.
 
 ---
 
@@ -41,9 +46,10 @@ Only ports 22, 80 and 443 are public. Node (8000), the ML service (8001) and Pos
 | :--- | :--- |
 | **EC2 instance** | Ubuntu 24.04 LTS, region `ap-southeast-2`. `t3.small` (2 GB RAM) or larger is recommended; the frontend build and scikit-learn need memory. |
 | **Elastic IP** | Attach to the instance so the public IP survives stop/start. |
-| **Security group** | Inbound `22` (your IP only), `80` and `443` (`0.0.0.0/0`, `::/0`). Do **not** open 8000, 8001 or 5432. |
-| **EBS volume** | 20 GB+ gp3. Holds the code, `backend/models/` and (if local) the PostgreSQL data. |
-| **PostgreSQL** | PostgreSQL on the same instance, or **Amazon RDS for PostgreSQL** in the same VPC (allow 5432 only from the EC2 security group, use `sslmode=require`). |
+| **EC2 security group** | Inbound `22` (your IP only), `80` and `443` (`0.0.0.0/0`, `::/0`). Do **not** open 8000 or 8001. |
+| **EBS volume** | 20 GB+ gp3. Holds the code and trained models in `backend/models/`. |
+| **Amazon RDS for PostgreSQL** | Same region and VPC as the EC2 instance, **Public access: No**. Note the endpoint, master username, password and initial database name (e.g. `hospital_db`). Enable automated backups. |
+| **RDS security group** | Inbound `5432` with the **EC2 instance's security group** as the source (not `0.0.0.0/0`). |
 | **DNS** | At the domain registrar: `A  swasthflow.me → <Elastic IP>` and `CNAME  www → swasthflow.me`. |
 
 ---
@@ -67,10 +73,8 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 sudo npm install -g pm2
 
-# PostgreSQL (skip if you use Amazon RDS)
-sudo apt install -y postgresql
-sudo -u postgres psql -c "CREATE USER hospital WITH PASSWORD '<strong-password>';"
-sudo -u postgres psql -c "CREATE DATABASE hospital_db OWNER hospital;"
+# PostgreSQL client (psql) for running migrations against RDS
+sudo apt install -y postgresql-client
 ```
 
 Clone the repository:
@@ -92,8 +96,7 @@ Both the Node.js API (via `loadEnv.js`) and the Python ML service read **`backen
 ```env
 NODE_ENV=production
 PORT=8000
-DATABASE_URL="postgresql://hospital:<strong-password>@localhost:5432/hospital_db"
-# RDS: postgresql://<user>:<pass>@<rds-endpoint>.ap-southeast-2.rds.amazonaws.com:5432/hospital_db?sslmode=require
+DATABASE_URL="postgresql://<rds-user>:<rds-password>@<rds-endpoint>.ap-southeast-2.rds.amazonaws.com:5432/hospital_db?sslmode=require"
 
 FRONTEND_URL=https://swasthflow.me
 JWT_SECRET=<random string, at least 32 characters>
@@ -147,7 +150,7 @@ cd ~/hospital-management-webside
 cd backend/node-backend
 npm ci
 npm run prisma:generate
-node scripts/run-prisma.js db push          # sync prisma/schema.prisma to PostgreSQL
+node scripts/run-prisma.js db push          # sync prisma/schema.prisma to RDS
 
 # Extra SQL migrations (run once, in order)
 source <(grep '^DATABASE_URL' ../.env | sed 's/^/export /')
@@ -328,7 +331,8 @@ Nginx serves the new `frontend/dist` immediately; no reload is needed.
 
 | Symptom | Fix |
 | :--- | :--- |
-| `502 Bad Gateway` on `/api` | `pm2 logs hospital-api`; usually a missing env var (see §4.1) or PostgreSQL is down. |
+| `502 Bad Gateway` on `/api` | `pm2 logs hospital-api`; usually a missing env var (see §4.1) or Node can't reach RDS. |
+| `P1001: Can't reach database server` | RDS security group must allow 5432 from the EC2 security group; check the endpoint in `DATABASE_URL` and that the RDS instance is `Available`. |
 | CORS errors in the browser | `FRONTEND_URL` in `backend/.env` must be exactly `https://swasthflow.me`; restart `hospital-api`. |
 | Live queue does not update | Check the `/socket.io/` block has the `Upgrade`/`Connection` headers. |
 | Wait-time predictions fall back to heuristics | `pm2 logs hospital-ai`; `AI_INTERNAL_SECRET` must match in Node and Python (same `backend/.env`). |

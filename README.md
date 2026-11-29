@@ -11,7 +11,7 @@
 
 A multi-tenant, real-time hospital queue management platform engineered for high-volume outpatient clinics, multi-specialty hospitals, and emergency triage. Seamlessly orchestrates walk-in triage, appointment check-ins, live clinician consultation desks, public waiting room displays, AI-driven wait-time forecasting, and executive operational oversight.
 
-**Live:** [https://swasthflow.me](https://swasthflow.me) — hosted on AWS EC2 (see [DEPLOY.md](DEPLOY.md)).
+**Live:** [https://swasthflow.me](https://swasthflow.me) — hosted on AWS EC2 + Amazon RDS (see [DEPLOY.md](DEPLOY.md)).
 
 ---
 
@@ -37,7 +37,7 @@ A multi-tenant, real-time hospital queue management platform engineered for high
                                            └── Clinical Complexity Heuristics
 ```
 
-In production everything runs on one AWS EC2 instance behind Nginx at `https://swasthflow.me`: Nginx serves the built SPA and proxies `/api`, `/socket.io` and `/uploads` to the Node.js gateway. See [Deployment (AWS)](#deployment-aws).
+In production the app runs on an AWS EC2 instance behind Nginx at `https://swasthflow.me`, with PostgreSQL on Amazon RDS. Nginx serves the built SPA and proxies `/api`, `/socket.io` and `/uploads` to the Node.js gateway. See [Deployment (AWS)](#deployment-aws).
 
 ---
 
@@ -283,7 +283,7 @@ The production instance is live at **[https://swasthflow.me](https://swasthflow.
 | **Frontend** | `frontend/dist` (Vite build) served by Nginx with SPA fallback |
 | **API + WebSockets** | Node.js on `127.0.0.1:8000` (PM2), proxied at `/api`, `/socket.io`, `/uploads` |
 | **ML service** | FastAPI + Uvicorn on `127.0.0.1:8001` (PM2), internal only |
-| **Database** | PostgreSQL (on the instance or Amazon RDS) |
+| **Database** | Amazon RDS for PostgreSQL (private, reachable only from EC2) |
 | **Domain** | `swasthflow.me` and `www.swasthflow.me` → EC2 Elastic IP |
 
 The frontend build reads [`frontend/.env.production`](frontend/.env.production):
