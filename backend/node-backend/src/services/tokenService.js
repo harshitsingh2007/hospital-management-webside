@@ -122,14 +122,15 @@ async function createVerificationOtp(identifier, type, expiresInMinutes = 5) {
 }
 
 /**
- * Marks all unused tokens of a type for this identifier as used (e.g. when delivery failed).
+ * Marks a specific unused token as used (e.g. when its delivery failed).
  */
-async function invalidateOtp(identifier, type) {
+async function invalidateOtp(identifier, type, token) {
   const cleanId = String(identifier || "").trim().toLowerCase();
   await prisma.$executeRawUnsafe(
-    `UPDATE "verification_tokens" SET "used" = true WHERE "email" = $1 AND "type" = $2 AND "used" = false`,
+    `UPDATE "verification_tokens" SET "used" = true WHERE "email" = $1 AND "type" = $2 AND "token" = $3 AND "used" = false`,
     cleanId,
-    type
+    type,
+    String(token)
   ).catch((err) => console.error("[TokenService] Error invalidating tokens:", err));
 }
 

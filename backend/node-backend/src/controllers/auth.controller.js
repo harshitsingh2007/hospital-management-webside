@@ -1379,7 +1379,7 @@ async function sendVerificationOtp(req, res, next) {
     });
 
     if (!dispatchResult.success) {
-      await invalidateOtp(cleanEmail, "email_verification");
+      await invalidateOtp(cleanEmail, "email_verification", otp);
       return res.status(502).json({
         status: "error",
         code: "EMAIL_DELIVERY_FAILED",
@@ -1443,7 +1443,7 @@ async function forgotPassword(req, res, next) {
     });
 
     if (!dispatchResult.success) {
-      await invalidateOtp(cleanEmail, "password_reset");
+      await invalidateOtp(cleanEmail, "password_reset", otp);
       return res.status(502).json({
         status: "error",
         code: "EMAIL_DELIVERY_FAILED",
